@@ -1,36 +1,22 @@
-# OS + Custom Language Roadmap
+# Damascus roadmap
 
-Build the language and kernel together in tight vertical slices—never add a language feature until the kernel actually needs it!
+## Phase 1 · Pentest on Linux
 
-## Phase 1: Foundation (Ready Now)
-- [x] Monorepo build system (`Makefile` -> `klangc` -> `nasm` -> `ld.lld` -> `xorriso` + `limine`)
-- [x] Higher-half 64-bit boot via Limine (BIOS + UEFI)
-- [x] COM1 serial driver (`kernel/drivers/serial.k`) + framebuffer draw test (`kernel/main.k`)
-- [x] QEMU + GDB debugging loop (`make debug` / `make gdb`)
+- [x] Specify the [language subset](../lang/SPEC.md) and target boundaries.
+- [x] Reuse Pentest 1.1.0's C++ frontend, semantic checks and C generators.
+- [x] Exercise integers, variables, functions, branches, loops, strings
+      and lists in the Linux memory-map model.
+- [x] Exercise static types, fixed arrays and struct layout in a kernel.
+- [x] Boot the marker under QEMU with UEFI.
 
-## Phase 2: Language Upgrade #1 + CPU Tables
-- **Language additions**: `const`, `static` globals, `struct`, typed pointers (`*u8`, `*u64`), `inline asm`
-- **Kernel additions**:
-  - GDT + TSS (`kernel/arch/x86_64/gdt.k`)
-  - IDT + exception handlers (divide-by-zero, page fault `#PF`, double fault `#DF`)
-  - PIC / APIC + PIT timer interrupt + PS/2 keyboard driver
+## Next · Kernel language support
 
-## Phase 3: Memory Management + Language Upgrade #2
-- **Language additions**: slices/arrays, `enum`, `import` module system (auto-generating headers/symbols)
-- **Kernel additions**:
-  - Parse Limine Memory Map & HHDM requests in `boot/limine_entry.asm`
-  - Physical Frame Allocator (bitmap / buddy)
-  - 4-level Paging / Virtual Memory Manager (VMM)
-  - Kernel Heap Allocator (`kmalloc` / `kfree`)
+Extend the official freestanding backend with general control flow and
+mutable loop state. Add compiler regressions before porting the serial
+driver and framebuffer drawing from the archived prototype. Verify memory
+map handling on real boot data. Keep all Damascus code in Pentest.
 
-## Phase 4: Multitasking, Syscalls & Userland
-- **Language additions**: Optional LLVM IR backend (`lang/compiler/codegen_llvm.py`) for `-O2` optimization, or SSA IR + linear-scan register allocator
-- **Kernel additions**:
-  - Preemptive round-robin scheduler (context switch)
-  - Ring-3 user mode + `syscall` / `sysret` ABI
-  - VFS + Initramfs (`tar` or `ext2` loaded via Limine module request)
-  - ELF64 userland loader -> run your first shell from `userland/`!
+## Later
 
-## Phase 5: Self-Hosting Milestone
-- Rewrite `klangc` in your own language inside `lang/selfhost/`
-- Compile it with Stage-0 -> run it on Linux -> port it to MyOS userland -> compile MyOS inside MyOS!
+Develop memory management, interrupts, scheduling and a syscall ABI.
+Build Pentest user programs and work toward a self-hosting compiler.

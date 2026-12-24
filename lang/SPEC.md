@@ -1,59 +1,58 @@
-# KLang Specification (Stage-0 Starter)
+# Damascus Phase 1 · Pentest 1.1.0
 
-> Rename `.k`, `klangc`, and syntax rules freely—this starter language is built to be hacked into **your** language.
+Damascus uses the official Pentest compiler. Its C++ lexer, parser and
+semantic passes feed the hosted C generator or the x86_64-none checker and
+C generator. The host C runtime and the freestanding ABI are separate.
+The compiler checkout's SPEC.md and docs/guide/kernel.md define the full
+language. This page covers the features used by Damascus.
 
-## Design Goals
-1. **Freestanding by default**: No libc, no OS runtime, no heap required to compile kernel code.
-2. **Higher-half safe x86_64 output**: Uses RIP-relative addressing (`default rel`) and System V AMD64 ABI with strict 16-byte stack alignment and zero SSE/red-zone usage.
-3. **Clean evolution path**:
-   - **Stage 0 (included)**: Python compiler (`lang/compiler/`) -> x86_64 NASM assembly -> `ld.lld`.
-   - **Stage 1 (next)**: Add pointers (`*u8`, `*u32`), `struct`, arrays, `const`, `static`, and inline `asm { ... }`.
-   - **Stage 2 (scale)**: Add an LLVM IR backend (`codegen_llvm.py` -> `clang --target=x86_64-unknown-none-elf`) or a register-allocating native backend.
-   - **Stage 3 (self-host)**: Rewrite the compiler in your own language and run it inside your own OS userland!
+## Linux programs
 
-## Stage-0 Grammar Summary
+Use UTF-8 .pent files. Indent blocks after a colon with four spaces.
+Start comments with `//`. Declare functions by name with parameters in
+parentheses. Top-level statements run in order, including an optional
+`main:` block. Bind block locals with `let` and immutable bindings with
+`const`. Assign with `=` and compare with `==`. Integer division truncates
+toward zero. Quoted strings hold text. Lists are dynamic, zero-indexed
+sequences. Classes group named fields on instances.
 
-### Top-Level Declarations
-```text
-extern fn <name>(<param>: <type>, ...) -> <ret_type>;
-[export] fn <name>(<param>: <type>, ...) -> <ret_type> { <stmt>* }
+```pent
+total(values):
+    let result = 0
+    for value in values:
+        if value > 0:
+            result = result + value
+    return result
+
+main:
+    print("pages", total([1, 0, 4]))
 ```
-- `export fn` emits a global ELF symbol (`global <name>`) linkable across `.k` and `.asm` modules.
-- Stage-0 supports up to 6 register parameters (`rdi`, `rsi`, `rdx`, `rcx`, `r8`, `r9`).
 
-### Types (Stage-0)
-- `u64` (unsigned 64-bit integer / raw address / pointer)
-- `i64` (64-bit integer slot)
-- `bool` (0 or 1)
-- `void` (function return only)
+Use `while condition:` for repetition or `for item in sequence:` for traversal.
+Hosted values are dynamically typed. The checker validates syntax, names
+and imports. Some type errors surface only when a program runs.
 
-### Statements
-- `let <name>: <type> = <expr>;`
-- `<name> = <expr>;`
-- `if <expr> { ... } [else if <expr> { ... }] [else { ... }]`
-- `while <expr> { ... }` (supports `break;` and `continue;`)
-- `return [<expr>];`
-- `<expr>;`
+## Freestanding x86_64-none
 
-### Expressions & Precedence (lowest to highest)
-1. `||` (short-circuit)
-2. `&&` (short-circuit)
-3. `|`
-4. `^`
-5. `&`
-6. `==`, `!=`
-7. `<`, `<=`, `>`, `>=` (unsigned 64-bit)
-8. `<<`, `>>`
-9. `+`, `-`
-10. `*`, `/`, `%`
-11. Unary `-`, `!`, `~`
-12. Literals (`123`, `0xFF`, `0b1010`, `'A'`, `"string"`, `true`, `false`), identifiers, function calls, `(expr)`
+Use explicit fixed-width types such as u8, i64 and usize. A bool is
+distinct from an integer. Declare typed functions before a single main
+block. Use `record(Message, code=u8, flags=u8)` for a struct with natural
+alignment. Verify layout with sizeof and static_assert. Initialize a record
+with zeroed(). Use stack_array for fixed storage and literal_bytes for
+read-only bytes. Access fields and elements through addr, load and store.
 
-### Hardware Primitives (`kernel/arch/x86_64/cpu.asm`)
-Declare with `extern fn`:
-- `outb(port: u64, val: u64) -> void`
-- `inb(port: u64) -> u64`
-- `load_u8(addr: u64) -> u64` / `store_u8(addr: u64, val: u64) -> void`
-- `load_u32(addr: u64) -> u64` / `store_u32(addr: u64, val: u64) -> void`
-- `load_u64(addr: u64) -> u64` / `store_u64(addr: u64, val: u64) -> void`
-- `cpu_halt()`, `cpu_cli()`, `cpu_sti()`
+```pent
+main:
+    let data: array = stack_array(u8, 4)
+    let slot: ptr = addr(data, 0)
+    store(slot, 68)
+    let code: u8 = load(slot)
+    x86_out8(233, code)
+    while True:
+        x86_hlt()
+```
+
+The kernel checker rejects out-of-bounds constant indices and incompatible
+types. Bind each name once. General branching, ordinary loops, dynamic
+lists, hosted strings and print remain outside this target. The terminal
+halt loop is a special form.

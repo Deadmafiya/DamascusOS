@@ -1,0 +1,18 @@
+// Synthetic physical memory ranges measured in bytes.
+class Region:
+    __init__(self, size, usable):
+        self.size = size
+        self.usable = usable
+
+count_pages(regions, usable):
+    let pages = 0
+    for region in regions:
+        if region.usable == usable:
+            pages = pages + region.size / 4096
+    return pages
+
+main:
+    let regions = [Region(4096, True), Region(8192, False), Region(16384, True)]
+    print("Damascus")
+    print("usable pages", count_pages(regions, True))
+    print("reserved pages", count_pages(regions, False))

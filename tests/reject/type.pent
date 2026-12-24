@@ -1,0 +1,6 @@
+main:
+    let flag: bool = True
+    let byte: u8 = flag
+    x86_out8(233, byte)
+    while True:
+        x86_hlt()

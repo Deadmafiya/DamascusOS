@@ -1,60 +1,55 @@
-# MyOS — Single-Project OS + Custom Programming Language Ecosystem (BlackArch)
+# Damascus
 
-Everything lives in **one unified monorepo**:
-- `lang/` — Your own programming language compiler (**Stage-0 KLang**, targeting freestanding x86_64 NASM assembly)
-- `boot/` — Limine higher-half x86_64 boot trampoline, config, and linker script (boots both BIOS & UEFI)
-- `kernel/` — Your 64-bit OS kernel written in your custom language (`.k`) + minimal x86_64 hardware primitives
-- `userland/` — Future Ring-3 programs & standard library
-- `scripts/` — BlackArch (`pacman`) setup and environment doctor
+Damascus is an x86-64 OS project written in Pentest. Phase 1 builds a
+Linux memory-map example and a freestanding UEFI boot marker. Both use the
+official Pentest 1.1.0 compiler. See the [one-page spec](lang/SPEC.md)
+and [roadmap](docs/ROADMAP.md).
 
-## 1. BlackArch Setup (One Command)
+## Build on Linux x86-64
 
-BlackArch is Arch-based, so every dependency comes straight from official Arch repositories (no 45-minute GCC cross-compiler build needed—we use `clang`/`lld`/`nasm` + `limine`):
+Install Pentest with its runtime, GNU Make, a host C compiler, Clang,
+LLD and binutils. Select a different compiler with
+`make PENTEST=/path/to/build/pentest test`.
 
-```bash
-chmod +x scripts/setup-blackarch.sh scripts/doctor.sh
-./scripts/setup-blackarch.sh
-# Tip: pass --sync if you want a full `pacman -Syu` first. Never run partial `pacman -Sy <pkg>` upgrades!
+```sh
+make doctor       # inspect compiler and tool paths
+make check        # validate both Pentest programs
+make run          # count pages in a synthetic memory map
+make emit-c       # inspect build/phase1/host.c and kernel.c
+make test         # compare uncached and native output and test diagnostics
+make kernel       # build/phase1/kernel.elf
 ```
 
-Verify your setup at any time:
-```bash
-make doctor
+[The host program](lang/memory.pent) prints the following report.
+
+```text
+Damascus
+usable pages 5
+reserved pages 2
 ```
 
-## 2. Build & Boot Your OS
+## Boot the kernel marker
 
-```bash
-make run           # Compile .k -> .asm -> kernel.elf -> hybrid ISO -> boot in QEMU (BIOS)
-make run-uefi      # Boot the same ISO under UEFI (edk2-ovmf)
-make run-kvm       # Boot with hardware KVM acceleration (requires /dev/kvm + kvm group)
-make run-headless  # Serial-only terminal boot (no QEMU GUI window)
+Install xorriso, QEMU x86-64 and OVMF. Use the Pentest checkout's
+provisioned Limine v8.7.0 files. The compiler verifies them against
+[the lockfile](tools/kernel/limine.lock) copied from Pentest 1.1.0.
+If missing, run the upstream provisioning command once.
+
+```sh
+(cd ~/Projects/Pentest && python3 tools/kernel/provision.py)
+make iso          # build/phase1/damascus.iso
+make test-boot    # check the exact debug byte after 12 seconds
+make run-uefi     # watch for D in the terminal, then press Ctrl-C
 ```
 
-You will see COM1 serial logs right in your terminal **and** a framebuffer test card drawn by `kernel/main.k` in the QEMU window.
+Override PENTEST_LIMINE_DIR for another asset directory and OVMF_CODE
+and OVMF_VARS for other firmware paths. Defaults match the local Arch
+setup. [The kernel](kernel/main.pent) transfers byte 68 through a struct,
+typed function and array, writes it to QEMU debug port 0xe9 and halts.
+The display stays blank.
 
-## 3. Debugging & Inspection (BlackArch Friendly)
-
-```bash
-# Terminal 1: start QEMU paused with GDB stub on :1234
-make debug
-
-# Terminal 2: attach GDB with kernel DWARF symbols and break at kmain
-make gdb
-
-# Inspect generated assembly for any .k file
-cat build/kernel/main.asm
-
-# Disassemble or inspect final higher-half ELF64 kernel
-make disasm
-make inspect
-
-# Run compiler unit tests
-make test
-```
-
-## 4. Making the Language Truly Yours
-
-1. Rename the extension (`.k`), CLI (`klangc`), and keywords in `lang/compiler/lexer.py` & `parser.py`.
-2. Read `lang/SPEC.md` for the grammar and ABI rules.
-3. Follow `docs/ROADMAP.md` to grow the language and kernel together (GDT/IDT -> PMM/VMM -> Scheduler -> Self-hosting).
+Only .pent files supply Damascus program code. The compiler, C toolchain,
+Limine and build tools are external dependencies. The previous KLang
+starter is archived under legacy/ and excluded from this build. Older
+artifacts outside build/phase1/ belong to that starter. Running
+`make clean` removes only build/phase1/.

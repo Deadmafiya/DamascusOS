@@ -1,0 +1,21 @@
+// Round-trip the Damascus marker through a record and stack storage.
+record(Message, code=u8, flags=u8)
+
+identity(value: u8) -> u8:
+    return value
+
+main:
+    let width: usize = sizeof(Message)
+    static_assert(width == 2)
+    let message: Message = zeroed()
+    let field: ptr = addr(message.code)
+    store(field, 68)
+    let code: u8 = load(field)
+    let buffer: array = stack_array(u8, 4)
+    let slot: ptr = addr(buffer, 0)
+    let marker: u8 = identity(code)
+    store(slot, marker)
+    let output: u8 = load(slot)
+    x86_out8(233, output)
+    while True:
+        x86_hlt()

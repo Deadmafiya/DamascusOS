@@ -1,0 +1,7 @@
+main:
+    let buffer: array = stack_array(u8, 4)
+    let past_end: ptr = addr(buffer, 4)
+    store(past_end, 68)
+    x86_out8(233, 68)
+    while True:
+        x86_hlt()

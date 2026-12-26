@@ -1,21 +1,67 @@
-// Round-trip the Damascus marker through a record and stack storage.
-record(Message, code=u8, flags=u8)
+import serial
 
-identity(value: u8) -> u8:
-    return value
+record(Header, packed=True, marker=u8, length=u32)
+record(Packet, alignment=16, header=Header, data=array(u8, 16))
 
 main:
-    let width: usize = sizeof(Message)
-    static_assert(width == 2)
-    let message: Message = zeroed()
-    let field: ptr = addr(message.code)
-    store(field, 68)
-    let code: u8 = load(field)
-    let buffer: array = stack_array(u8, 4)
-    let slot: ptr = addr(buffer, 0)
-    let marker: u8 = identity(code)
-    store(slot, marker)
-    let output: u8 = load(slot)
-    x86_out8(233, output)
+    x86_cli()
+    let header_size: usize = sizeof(Header)
+    let length_position: usize = offsetof(Header, length)
+    let payload_position: usize = offsetof(Packet, data)
+    let alignment: usize = alignof(Packet)
+    let size: usize = sizeof(Packet)
+    static_assert(header_size == 5)
+    static_assert(length_position == 1)
+    static_assert(payload_position == 5)
+    static_assert(alignment == 16)
+    static_assert(size == 32)
+
+    let banner: array = literal_bytes(b"Damascus ready\r\n")
+    let packet: Packet = zeroed()
+    let marker: ptr = addr(packet.header.marker)
+    let length: ptr = addr(packet.header.length)
+    let data: ptr = addr(packet.data)
+    store(marker, 68)
+    store(length, 16)
+    let count: u32 = load(length)
+    let limit: usize = usize(count)
+    for i in range(limit):
+        let source: ptr = addr(banner, i)
+        let byte: u8 = load(source)
+        let dest: ptr = offset(data, i)
+        store(dest, byte)
+    compiler_barrier()
+    x86_mfence()
+
+    // Use kernel-owned RAM as a stand-in for two 32-bit device registers.
+    let scratch: array = static_array(u32, 2, 4096)
+    let start: ptr = addr(scratch, 0)
+    let address: vaddr = address_of(start)
+    let words: ptr = mapped_ptr(u32, address, 2)
+    let next_word: ptr = offset(words, 1)
+    store(words, 11)
+    store(next_word, 31)
+    let registers: ptr = mmio_ptr(u32, address, 2)
+    let next_register: ptr = offset(registers, 1)
+    let first: u32 = mmio_read(registers)
+    let second: u32 = mmio_read(next_register)
+    mmio_write(next_register, first + second)
+    let readback: u32 = load(next_word)
+    let control: u64 = asm_volatile("movq %%cr0, %0", asm_out("=r"), clobber("memory"))
+    let hardware_ok: bool = readback == 42 and (control & 0x80000001) == 0x80000001
+
+    serial.init()
+    let sent: u64 = 0
+    for j in range(limit):
+        let current: ptr = offset(data, j)
+        let value: u8 = load(current)
+        let ok: u8 = serial.write_byte(value)
+        if ok == 0:
+            break
+        sent = sent + 1
+    let success: u8 = load(marker)
+    let result: u8 = success if sent == 16 else 69
+    let status: u8 = result if hardware_ok else 70
+    x86_out8(233, status)
     while True:
         x86_hlt()

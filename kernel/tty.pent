@@ -1,0 +1,304 @@
+import font
+import ps2
+import serial
+
+// Bound to Pentest's Limine framebuffer services by the Damascus linker.
+extern_fn(boot_pixel_rgb, void, u32, u32, u32)
+extern_fn(boot_video_info, u64, u32, u64)
+
+let row: usize = 0
+let column: usize = 0
+let queued: u64 = 0
+let queued_count: usize = 0
+let queue_overflow: bool = False
+
+keyboard_irq() -> void:
+    let status: u8 = x86_in8(0x64)
+    if (status & 1) != 0:
+        let scan: u8 = x86_in8(0x60)
+        if (status & 0xe0) == 0:
+            if queued_count < 8:
+                let shift: u64 = u64(queued_count * 8)
+                queued = queued | (u64(scan) << shift)
+                queued_count = queued_count + 1
+            else:
+                queue_overflow = True
+    x86_out8(0x20, 0x20)
+
+spurious_master() -> void:
+    // A spurious IRQ7 has no PIC in-service bit to acknowledge.
+    return
+
+spurious_slave() -> void:
+    // A spurious IRQ15 only leaves the cascade in service on the master.
+    x86_out8(0x20, 0x20)
+
+next_scan() -> u8:
+    // IRQ1 is the only producer. Main owns the queue during this section.
+    x86_cli()
+    let scan: u8 = 0
+    if queue_overflow:
+        queued = 0
+        queued_count = 0
+        queue_overflow = False
+        scan = 255
+    elif queued_count != 0:
+        scan = u8(queued & 255)
+        queued = queued >> 8
+        queued_count = queued_count - 1
+    else:
+        // STI shadows the following HLT, so an IRQ cannot be lost here.
+        asm_volatile("sti; hlt", clobber("memory"))
+    x86_sti()
+    return scan
+
+draw_glyph(byte: u8, cell_x: u32, cell_y: u32, cursor: bool, background: u32) -> void:
+    let bits: u64 = font.glyph(byte)
+    for y in range(16):
+        for x in range(8):
+            let on: bool = False
+            if x >= 1 and x < 6 and y >= 1 and y < 15:
+                let glyph_row: usize = (y - 1) >> 1
+                let bit: u64 = u64(glyph_row * 5 + 5 - x)
+                on = ((bits >> bit) & 1) != 0
+            let rgb: u32 = 0xaaaaaa if on != cursor else background
+            boot_pixel_rgb(cell_x + u32(x), cell_y + u32(y), rgb)
+
+panic_text(text: u64, count: usize, start_x: u32) -> void:
+    for i in range(count):
+        let ch: u8 = u8(text & 255)
+        serial.write_byte(ch)
+        draw_glyph(ch, start_x + u32(i) * 8, 0, False, 0x8c1620)
+        text = text >> 8
+
+panic(keyboard_failed: bool) -> never:
+    x86_cli()
+    serial.write_byte(13)
+    serial.write_byte(10)
+    // Packed ASCII is read low byte first, with no memory allocation.
+    panic_text(0x203a43494e4150, 7, 0) // "PANIC: "
+    if keyboard_failed:
+        panic_text(0x4452414f4259454b, 8, 56) // "KEYBOARD"
+    else:
+        panic_text(0x414620555043, 6, 56) // "CPU FA"
+        panic_text(0x544c55, 3, 104) // "ULT"
+    serial.write_byte(13)
+    serial.write_byte(10)
+    x86_out8(233, 80)
+    while True:
+        x86_hlt()
+
+fault_entry() -> void:
+    panic(False)
+
+fault_with_code(error: u64) -> void:
+    panic(False)
+
+clear_screen(cells: ptr_u8) -> void:
+    for i in range(2000):
+        let cell: ptr = offset(cells, i)
+        store(cell, 0)
+    row = 0
+    column = 0
+
+newline(cells: ptr_u8) -> void:
+    column = 0
+    if row < 24:
+        row = row + 1
+    else:
+        for i in range(1920):
+            let source: ptr = offset(cells, i + 80)
+            let value: u8 = load(source)
+            let dest: ptr = offset(cells, i)
+            store(dest, value)
+        for j in range(1920, 2000, 1):
+            let dest: ptr = offset(cells, j)
+            store(dest, 0)
+
+put(cells: ptr_u8, value: u8) -> void:
+    if value == 10:
+        newline(cells)
+        serial.write_byte(13)
+        serial.write_byte(10)
+    else:
+        let cell: ptr = offset(cells, row * 80 + column)
+        store(cell, value)
+        serial.write_byte(value)
+        if column == 79:
+            newline(cells)
+        else:
+            column = column + 1
+
+erase_previous(cells: ptr_u8) -> void:
+    if column != 0:
+        column = column - 1
+    elif row != 0:
+        row = row - 1
+        column = 79
+    let cell: ptr = offset(cells, row * 80 + column)
+    store(cell, 0)
+    serial.write_byte(8)
+    serial.write_byte(32)
+    serial.write_byte(8)
+
+print_bytes(cells: ptr_u8, data: slice_u8, count: usize) -> void:
+    for i in range(count):
+        let source: ptr = addr(data, i)
+        let byte: u8 = load(source)
+        put(cells, byte)
+
+command_prefix(line: slice_u8, length: usize) -> u64:
+    let count: usize = 5 if length > 5 else length
+    let prefix: u64 = 0
+    for i in range(count):
+        let source: ptr = addr(line, i)
+        let byte: u8 = load(source)
+        prefix = (prefix << 8) | u64(byte)
+    return prefix
+
+shell(cells: ptr_u8, line: slice_u8, length: usize, help_text: slice_u8, invalid: slice_u8) -> void:
+    let prefix: u64 = command_prefix(line, length)
+    if length == 4 and prefix == 0x68656c70:
+        print_bytes(cells, help_text, 16)
+    elif length == 5 and prefix == 0x636c656172:
+        clear_screen(cells)
+    elif length == 5 and prefix == 0x70616e6963:
+        // Deliberate invalid opcode for testing the installed exception path.
+        asm_volatile("ud2")
+    elif (length == 4 and prefix == 0x6563686f) or (length >= 5 and prefix == 0x6563686f20):
+        for i in range(5, length, 1):
+            let source: ptr = addr(line, i)
+            let byte: u8 = load(source)
+            put(cells, byte)
+        put(cells, 10)
+    elif length != 0:
+        print_bytes(cells, invalid, 16)
+
+main:
+    x86_cli()
+    serial.init()
+    let cpu: array = static_array(u8, 8192, 4096)
+    let irq_stack: array = static_array(u8, 16384, 16)
+    let fault_stack: array = static_array(u8, 16384, 16)
+    let cpu_address: usize = data_address(cpu)
+    let irq_base: usize = data_address(irq_stack)
+    let fault_base: usize = data_address(fault_stack)
+    let keyboard_gate: usize = interrupt_address(keyboard_irq)
+    let master_spurious_gate: usize = interrupt_address(spurious_master)
+    let slave_spurious_gate: usize = interrupt_address(spurious_slave)
+    let fault_gate: usize = interrupt_address(fault_entry)
+    let error_gate: usize = interrupt_address(fault_with_code)
+    x86_cpu_init(cpu_address, irq_base + 16384)
+    x86_set_ist(cpu_address, 1, fault_base + 16384)
+    for vector in range(32):
+        let n: u64 = u64(vector)
+        let has_error: bool = n == 8 or n == 10 or n == 11 or n == 12 or n == 13 or n == 14 or n == 17 or n == 21 or n == 29 or n == 30
+        let handler: usize = error_gate if has_error else fault_gate
+        x86_idt_gate(cpu_address, n, handler, 0, 1)
+    x86_idt_gate(cpu_address, 33, keyboard_gate, 0, 0)
+    x86_idt_gate(cpu_address, 39, master_spurious_gate, 0, 0)
+    x86_idt_gate(cpu_address, 47, slave_spurious_gate, 0, 0)
+    x86_idt_load(cpu_address)
+
+    ps2.pic_init()
+    let connected: bool = ps2.init()
+    if connected:
+        x86_out8(0x21, 0xfd)
+
+    let video_width: u64 = boot_video_info(6, 0)
+    let video_height: u64 = boot_video_info(7, 0)
+    let video: bool = video_width >= 640 and video_height >= 400
+    let cells: array = static_array(u8, 2000, 16)
+    let screen: ptr = addr(cells, 0)
+    let drawn: array = static_array(u8, 2000, 16)
+    let input_line: array = static_array(u8, 80, 16)
+    let banner: array = literal_bytes(b"Damascus tty1\n\n")
+    let prompt: array = literal_bytes(b"damascus:~# ")
+    let help_text: array = literal_bytes(b"help clear echo\n")
+    let invalid: array = literal_bytes(b"Unknown command\n")
+    let normal_map: array = literal_bytes(b"\x00\x00\x31\x32\x33\x34\x35\x36\x37\x38\x39\x30\x2d\x3d\x00\x00\x71\x77\x65\x72\x74\x79\x75\x69\x6f\x70\x5b\x5d\x00\x00\x61\x73\x64\x66\x67\x68\x6a\x6b\x6c\x3b\x27\x60\x00\x5c\x7a\x78\x63\x76\x62\x6e\x6d\x2c\x2e\x2f\x00\x00\x00\x20")
+    let shift_map: array = literal_bytes(b"\x00\x00\x21\x40\x23\x24\x25\x5e\x26\x2a\x28\x29\x5f\x2b\x00\x00\x51\x57\x45\x52\x54\x59\x55\x49\x4f\x50\x7b\x7d\x00\x00\x41\x53\x44\x46\x47\x48\x4a\x4b\x4c\x3a\x22\x7e\x00\x7c\x5a\x58\x43\x56\x42\x4e\x4d\x3c\x3e\x3f\x00\x00\x00\x20")
+    if video:
+        for y in range(video_height):
+            for x in range(video_width):
+                boot_pixel_rgb(u32(x), u32(y), 0)
+
+    print_bytes(screen, banner, 15)
+    print_bytes(screen, prompt, 12)
+    let length: usize = 0
+    let shifts: u8 = 0
+    let ignored_bytes: u8 = 0
+    let redraw: bool = True
+    let old_cursor: usize = 2000
+
+    if not connected:
+        panic(True)
+    x86_sti()
+    while connected:
+        if redraw and video:
+            let cursor_cell: usize = row * 80 + column
+            for screen_row in range(25):
+                for screen_column in range(80):
+                    let cell: usize = screen_row * 80 + screen_column
+                    let from_cell: ptr = addr(cells, cell)
+                    let last_cell: ptr = addr(drawn, cell)
+                    let byte: u8 = load(from_cell)
+                    let previous: u8 = load(last_cell)
+                    if byte != previous or cell == old_cursor or cell == cursor_cell:
+                        let cell_x: u32 = u32(screen_column) * 8
+                        let cell_y: u32 = u32(screen_row) * 16
+                        let cursor: bool = cell == cursor_cell
+                        draw_glyph(byte, cell_x, cell_y, cursor, 0)
+                        store(last_cell, byte)
+            old_cursor = cursor_cell
+            redraw = False
+        let scan: u8 = next_scan()
+        if scan == 0:
+            continue
+        if scan == 255:
+            shifts = 0
+            ignored_bytes = 0
+            continue
+        if ignored_bytes != 0:
+            ignored_bytes = ignored_bytes - 1
+            continue
+        if scan == 0xe1:
+            ignored_bytes = 5
+            continue
+        if scan == 0xe0:
+            ignored_bytes = 1
+            continue
+        if scan == 42:
+            shifts = shifts | 1
+        elif scan == 54:
+            shifts = shifts | 2
+        elif scan == 170:
+            shifts = shifts & 2
+        elif scan == 182:
+            shifts = shifts & 1
+        elif scan == 28:
+            put(screen, 10)
+            shell(screen, input_line, length, help_text, invalid)
+            length = 0
+            print_bytes(screen, prompt, 12)
+            redraw = True
+        elif scan == 14 and length != 0:
+            length = length - 1
+            erase_previous(screen)
+            redraw = True
+        elif scan < 58 and length < 80:
+            let index: usize = usize(scan)
+            let normal: ptr = addr(normal_map, index)
+            let shifted: ptr = addr(shift_map, index)
+            let lower: u8 = load(normal)
+            let upper: u8 = load(shifted)
+            let ch: u8 = upper if shifts != 0 else lower
+            if ch != 0:
+                let dest: ptr = addr(input_line, length)
+                store(dest, ch)
+                length = length + 1
+                put(screen, ch)
+                redraw = True
+    x86_out8(233, 84)
+    while True:
+        x86_hlt()

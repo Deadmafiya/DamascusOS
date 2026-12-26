@@ -1,0 +1,24 @@
+// COM1, 38400 baud, 8 data bits, no parity, one stop bit.
+init() -> void:
+    x86_out8(0x3f9, 0)
+    x86_out8(0x3fb, 0x80)
+    x86_out8(0x3f8, 3)
+    x86_out8(0x3f9, 0)
+    x86_out8(0x3fb, 3)
+    x86_out8(0x3fa, 0xc7)
+    x86_out8(0x3fc, 3)
+
+write_byte(value: u8) -> u8:
+    // Bound the wait so an absent or stalled UART cannot hang boot.
+    let status_port: u16 = 0x3fd
+    let attempts: u32 = 0
+    while attempts < 65536:
+        let status: u8 = x86_in8(status_port)
+        if status == 255:
+            return 0
+        if (status & 32) != 0:
+            x86_out8(0x3f8, value)
+            return 1
+        x86_pause()
+        attempts = attempts + 1
+    return 0

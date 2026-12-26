@@ -1,0 +1,195 @@
+// Original 5x7 glyphs. Each successive row occupies five bits.
+glyph(value: u8) -> u64:
+    if value == 0:
+        return 0
+    if value == 65: // 'A'
+        return 0x4631fc62e
+    if value == 66: // 'B'
+        return 0x7a31f463e
+    if value == 67: // 'C'
+        return 0x3a308422e
+    if value == 68: // 'D'
+        return 0x7a318c63e
+    if value == 69: // 'E'
+        return 0x7e10f421f
+    if value == 70: // 'F'
+        return 0x4210f421f
+    if value == 71: // 'G'
+        return 0x3e31bc22e
+    if value == 72: // 'H'
+        return 0x4631fc631
+    if value == 73: // 'I'
+        return 0x7c842109f
+    if value == 74: // 'J'
+        return 0x324210847
+    if value == 75: // 'K'
+        return 0x4654c5251
+    if value == 76: // 'L'
+        return 0x7e1084210
+    if value == 77: // 'M'
+        return 0x4631ad771
+    if value == 78: // 'N'
+        return 0x4673ae731
+    if value == 79: // 'O'
+        return 0x3a318c62e
+    if value == 80: // 'P'
+        return 0x4210f463e
+    if value == 81: // 'Q'
+        return 0x36558c62e
+    if value == 82: // 'R'
+        return 0x4654f463e
+    if value == 83: // 'S'
+        return 0x78217420f
+    if value == 84: // 'T'
+        return 0x10842109f
+    if value == 85: // 'U'
+        return 0x3a318c631
+    if value == 86: // 'V'
+        return 0x11518c631
+    if value == 87: // 'W'
+        return 0x4775ac631
+    if value == 88: // 'X'
+        return 0x462a22a31
+    if value == 89: // 'Y'
+        return 0x108422a31
+    if value == 90: // 'Z'
+        return 0x7e082083f
+    if value == 48: // '0'
+        return 0x3a39ace2e
+    if value == 49: // '1'
+        return 0x388421184
+    if value == 50: // '2'
+        return 0x7e083062e
+    if value == 51: // '3'
+        return 0x78217043e
+    if value == 52: // '4'
+        return 0x085f928c2
+    if value == 53: // '5'
+        return 0x7821f421f
+    if value == 54: // '6'
+        return 0x3a31f420e
+    if value == 55: // '7'
+        return 0x21082083f
+    if value == 56: // '8'
+        return 0x3a317462e
+    if value == 57: // '9'
+        return 0x38217c62e
+    if value == 62: // '>'
+        return 0x020822200
+    if value == 45: // '-'
+        return 0x0000f8000
+    if value == 46: // '.'
+        return 0x318000000
+    if value == 47: // '/'
+        return 0x410820841
+    if value == 58: // ':'
+        return 0x018c03180
+    if value == 63: // '?'
+        return 0x10043062e
+    if value == 33: // '!'
+        return 0x100421084
+    if value == 32: // ' '
+        return 0x000000000
+    if value == 97: // 'a'
+        return 0x3e2f0b800
+    if value == 98: // 'b'
+        return 0x7a318fa10
+    if value == 99: // 'c'
+        return 0x3a3083800
+    if value == 100: // 'd'
+        return 0x3e318bc21
+    if value == 101: // 'e'
+        return 0x3a1f8b800
+    if value == 102: // 'f'
+        return 0x2108e2126
+    if value == 103: // 'g'
+        return 0x382f8bc00
+    if value == 104: // 'h'
+        return 0x46318fa10
+    if value == 105: // 'i'
+        return 0x388423004
+    if value == 106: // 'j'
+        return 0x324211802
+    if value == 107: // 'k'
+        return 0x4a98a4a10
+    if value == 108: // 'l'
+        return 0x38842108c
+    if value == 109: // 'm'
+        return 0x56b5ae800
+    if value == 110: // 'n'
+        return 0x46318f800
+    if value == 111: // 'o'
+        return 0x3a318b800
+    if value == 112: // 'p'
+        return 0x421e8f800
+    if value == 113: // 'q'
+        return 0x042f8bc00
+    if value == 114: // 'r'
+        return 0x4210cd800
+    if value == 115: // 's'
+        return 0x782e83c00
+    if value == 116: // 't'
+        return 0x192847108
+    if value == 117: // 'u'
+        return 0x36718c400
+    if value == 118: // 'v'
+        return 0x11518c400
+    if value == 119: // 'w'
+        return 0x2ab58c400
+    if value == 120: // 'x'
+        return 0x454454400
+    if value == 121: // 'y'
+        return 0x382f8c400
+    if value == 122: // 'z'
+        return 0x7d0417c00
+    if value == 34: // '"'
+        return 0x00000294a
+    if value == 35: // '#'
+        return 0x295f57d4a
+    if value == 36: // '$'
+        return 0x13c5751e4
+    if value == 37: // '%'
+        return 0x023041051
+    if value == 38: // '&'
+        return 0x36554524c
+    if value == 39: // "'"
+        return 0x000002084
+    if value == 40: // '('
+        return 0x088842082
+    if value == 41: // ')'
+        return 0x208210888
+    if value == 42: // '*'
+        return 0x009575480
+    if value == 43: // '+'
+        return 0x0084f9080
+    if value == 44: // ','
+        return 0x208400000
+    if value == 59: // ';'
+        return 0x208403180
+    if value == 60: // '<'
+        return 0x002220820
+    if value == 61: // '='
+        return 0x001f07c00
+    if value == 64: // '@'
+        return 0x3a17ade2e
+    if value == 91: // '['
+        return 0x39084210e
+    if value == 92: // '\\'
+        return 0x044222110
+    if value == 93: // ']'
+        return 0x38421084e
+    if value == 94: // '^'
+        return 0x000004544
+    if value == 95: // '_'
+        return 0x7c0000000
+    if value == 96: // '`'
+        return 0x000000088
+    if value == 123: // '{'
+        return 0x088441082
+    if value == 124: // '|'
+        return 0x108421084
+    if value == 125: // '}'
+        return 0x208411088
+    if value == 126: // '~'
+        return 0x001648000
+    return 0x10286022e // Unsupported character

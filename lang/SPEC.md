@@ -1,4 +1,4 @@
-# Damascus Phase 1 · Pentest 1.1.0
+# Damascus Phase 2 · Pentest 1.2.0
 
 Damascus uses the official Pentest compiler. Its C++ lexer, parser and
 semantic passes feed the hosted C generator or the x86_64-none checker and
@@ -52,7 +52,13 @@ main:
         x86_hlt()
 ```
 
-The kernel checker rejects out-of-bounds constant indices and incompatible
-types. Bind each name once. General branching, ordinary loops, dynamic
-lists, hosted strings and print remain outside this target. The terminal
-halt loop is a special form.
+Scalar locals support reassignment, checked arithmetic, comparisons and
+conditional expressions. Use if/elif/else, while and for over range with
+break and continue. Runtime indices in addr and offset are bounded.
+Invalid runtime accesses halt. Constant violations fail compilation.
+
+Place packed=True or alignment=16 before record fields. Fields can include
+earlier records and fixed scalar arrays. Use alignof and offsetof to check
+layout. Kernel storage is volatile. Use x86_in8 and x86_out8 for byte port
+I/O, compiler_barrier for compiler ordering and x86_mfence for a CPU fence.
+End main with a port write and the halt loop shown above.

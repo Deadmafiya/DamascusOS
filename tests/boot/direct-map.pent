@@ -1,0 +1,29 @@
+// Reserve one aligned page from usable RAM for this boot-only probe.
+main:
+    x86_cli()
+    let entries: u64 = boot_map_count()
+    let hhdm: u64 = boot_hhdm()
+    let page: u64 = 0
+    for i in range(entries):
+        let kind: u64 = boot_entry_type(i)
+        let base: u64 = boot_entry_base(i)
+        let length: u64 = boot_entry_length(i)
+        if kind == 0 and base >= 0x100000 and length >= 4096 and (base & 4095) == 0:
+            page = base
+            break
+
+    let marker: u8 = 70
+    if page != 0:
+        let physical: paddr = physical_address(page)
+        let address: vaddr = direct_map(physical, hhdm)
+        let scratch: ptr = mapped_ptr(u64, address, 512)
+        let word: ptr = offset(scratch, 511)
+        let saved: u64 = load(word)
+        store(word, 0x0123456789abcdef)
+        let written: u64 = load(word)
+        store(word, saved)
+        if written == 0x0123456789abcdef:
+            marker = 77
+    x86_out8(233, marker)
+    while True:
+        x86_hlt()

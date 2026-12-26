@@ -1,4 +1,4 @@
-.PHONY: test test-phase1 test-boot
+.PHONY: test test-phase1
 test: test-phase1
 
 test-phase1: check host kernel emit-c
@@ -16,8 +16,3 @@ test-phase1: check host kernel emit-c
 	grep -F 'cannot convert between bool and integer' $(OUT)/type.log
 	! $(PENTEST) check $(TARGET) tests/reject/bounds.pent 2> $(OUT)/bounds.log
 	grep -F "out of bounds addr" $(OUT)/bounds.log
-
-test-boot: iso
-	rm -f $(OUT)/debug.log
-	timeout 12s $(QEMU_CMD) -display none -debugcon file:$(OUT)/debug.log || test $$? -eq 124
-	printf 'D' | cmp - $(OUT)/debug.log

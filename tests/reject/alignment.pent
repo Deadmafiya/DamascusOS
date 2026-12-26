@@ -1,0 +1,6 @@
+record(Packet, alignment=3, value=u32)
+
+main:
+    x86_out8(233, 68)
+    while True:
+        x86_hlt()

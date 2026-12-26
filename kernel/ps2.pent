@@ -1,0 +1,86 @@
+// 8259 PIC vectors 32–47, with IRQ1 as the only unmasked line.
+pic_init() -> void:
+    x86_out8(0x21, 255)
+    x86_out8(0xa1, 255)
+    x86_out8(0x20, 0x11)
+    x86_out8(0xa0, 0x11)
+    x86_out8(0x21, 32)
+    x86_out8(0xa1, 40)
+    x86_out8(0x21, 4)
+    x86_out8(0xa1, 2)
+    x86_out8(0x21, 1)
+    x86_out8(0xa1, 1)
+    x86_out8(0x21, 255)
+    x86_out8(0xa1, 255)
+
+wait_write() -> bool:
+    for attempt in range(65536):
+        let status: u8 = x86_in8(0x64)
+        if (status & 2) == 0:
+            return True
+    return False
+
+wait_read() -> bool:
+    for attempt in range(65536):
+        let status: u8 = x86_in8(0x64)
+        if (status & 1) != 0:
+            return True
+    return False
+
+command(byte: u8) -> bool:
+    let ready: bool = wait_write()
+    if ready:
+        x86_out8(0x64, byte)
+        return True
+    return False
+
+data(byte: u8) -> bool:
+    let ready: bool = wait_write()
+    if ready:
+        x86_out8(0x60, byte)
+        return True
+    return False
+
+init() -> bool:
+    let disabled: bool = command(0xad)
+    if not disabled:
+        return False
+    let aux_disabled: bool = command(0xa7)
+    if not aux_disabled:
+        return False
+    for attempt in range(64):
+        let status: u8 = x86_in8(0x64)
+        if (status & 1) == 0:
+            break
+        let discarded: u8 = x86_in8(0x60)
+    let query: bool = command(0x20)
+    if not query:
+        return False
+    let ready: bool = wait_read()
+    if not ready:
+        return False
+    let old: u8 = x86_in8(0x60)
+    let config: u8 = (old & 0xbc) | 0x40
+    let update: bool = command(0x60)
+    if not update:
+        return False
+    let programmed: bool = data(config)
+    if not programmed:
+        return False
+    let enabled: bool = command(0xae)
+    if not enabled:
+        return False
+    let scan: bool = data(0xf4)
+    if not scan:
+        return False
+    let answered: bool = wait_read()
+    if not answered:
+        return False
+    let reply: u8 = x86_in8(0x60)
+    if reply != 0xfa:
+        return False
+    let irq_config: u8 = (config & 0xef) | 1
+    let change: bool = command(0x60)
+    if not change:
+        return False
+    return data(irq_config)
